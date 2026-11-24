@@ -1,7 +1,23 @@
 <template>
   <div class="command-input">
+    <q-card v-if="mentionSuggestions.length" class="command-suggestions text-dark">
+      <q-list dense>
+        <q-item
+          v-for="member in mentionSuggestions"
+          :key="member"
+          clickable
+          @mousedown.prevent
+          @click="pickMention(member)"
+        >
+          <q-item-section>
+            <q-item-label><b>@{{ member }}</b></q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+    </q-card>
+
     <!-- zoznam prikazov ked sprava zacina na / -->
-    <q-card v-if="suggestions.length" class="command-suggestions text-dark">
+    <q-card v-else-if="suggestions.length" class="command-suggestions text-dark">
       <q-list dense>
         <q-item
           v-for="command in suggestions"
@@ -26,7 +42,10 @@
       dense
       bg-color="white"
       placeholder="Write a message or /command"
-      @keyup.enter="send"
+      @update:model-value="updateMentionCursor"
+      @keyup="updateMentionCursor"
+      @click="updateMentionCursor"
+      @keydown.enter.prevent="send"
     >
       <template #append>
         <q-btn flat dense round icon="send" color="primary" @click="send" />
@@ -36,12 +55,13 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useChatStore } from '@/stores/chat'
 
 const chat = useChatStore()
 const text = ref('')
 const inputRef = ref(null)
+const cursorPosition = ref(0)
 
 // zoznam moznych prikazov
 const COMMANDS = [
@@ -60,14 +80,61 @@ const suggestions = computed(() => {
   return COMMANDS.filter((command) => command.name.startsWith(text.value.toLowerCase()))
 })
 
+const activeMention = computed(() => {
+  const beforeCursor = text.value.slice(0, cursorPosition.value)
+  return beforeCursor.match(/(^|[\s([{])@([^\s@]*)$/u)
+})
+
+const mentionSuggestions = computed(() => {
+  if (!activeMention.value) return []
+
+  const query = activeMention.value[2].toLowerCase()
+  return (chat.activeChannel?.members ?? [])
+    .filter((member) => member.toLowerCase().startsWith(query))
+    .sort((a, b) => a.localeCompare(b))
+})
+
+function updateMentionCursor() {
+  const nativeInput = inputRef.value?.$el.querySelector('input')
+  cursorPosition.value = nativeInput?.selectionStart ?? text.value.length
+}
+
 // vyber prikazu kliknutim
 function pickCommand(command) {
   text.value = command.args ? `${command.name} ` : command.name
   inputRef.value.focus()
 }
 
+async function pickMention(nickname) {
+  const match = activeMention.value
+  if (!match) return
+
+  const cursor = cursorPosition.value
+  const start = cursor - match[0].length + match[1].length
+  let end = cursor
+  while (end < text.value.length && /[\p{L}\p{N}_]/u.test(text.value[end])) end++
+
+  const suffix = text.value.slice(end)
+  const separator = suffix && /^\s/.test(suffix) ? '' : ' '
+  const insertion = `@${nickname}${separator}`
+  text.value = `${text.value.slice(0, start)}${insertion}${suffix}`
+
+  await nextTick()
+  const nativeInput = inputRef.value?.$el.querySelector('input')
+  const nextCursor = start + insertion.length
+  nativeInput?.setSelectionRange(nextCursor, nextCursor)
+  inputRef.value.focus()
+  cursorPosition.value = nextCursor
+}
+
 function send() {
+  if (mentionSuggestions.value.length) {
+    pickMention(mentionSuggestions.value[0])
+    return
+  }
+
   chat.handleInput(text.value)
   text.value = ''
+  cursorPosition.value = 0
 }
 </script>

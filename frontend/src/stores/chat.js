@@ -327,15 +327,24 @@ export const useChatStore = defineStore('chat', () => {
     await loadChannels()
   }
 
+  async function openList() {
+    const channel = activeChannel.value
+    if (!channel) return
 
-  function openList() {
-    listOpen.value = true
+    try {
+      const { data } = await api.get(`/channels/${channel.id}/members`)
+      for (const member of data.data) {
+        users.value[member.nickName.toLowerCase()] = member
+      }
+      channel.members = data.data.map((member) => member.nickName)
+      listOpen.value = true
+    } catch (error) {
+      systemMessage(apiError(error, 'Could not load channel members'))
+    }
   }
 
   function notifyIncomingMessage(message, channelName) {
-    // @sprava iba ked je urcena mne
-    const mentionsMe =
-      message.recipient?.toLowerCase() === currentUser.value.nickName.toLowerCase()
+    const mentionsMe = message.recipientIds.includes(currentUser.value.id)
     if (
       currentUser.value.status === 'dnd' ||
       (currentUser.value.notifyOnlyDirectMessages && !mentionsMe)
@@ -376,30 +385,29 @@ export const useChatStore = defineStore('chat', () => {
     return new Date(isoDate).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' })
   }
 
+  function formatDateTime(isoDate) {
+    return new Date(isoDate).toLocaleString('sk-SK', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
   function now() {
     return formatTime(new Date())
   }
 
-  // komu je sprava adresovana (@nickname)
-  function findRecipient(text, channelId = activeChannelId.value) {
-    const mention = text.match(/@([a-zA-Z0-9_]+)/)
-    if (!mention) return undefined
-    const channel = channels.value.find((c) => c.id === channelId)
-    return channel?.members.find(
-      (member) => member.toLowerCase() === mention[1].toLowerCase(),
-    )
-  }
-
   // prevedie spravu z backendu na frontend
   function mapMessage(message) {
-    const recipient = findRecipient(message.text, message.channelId)
     return {
       id: message.id,
       channelId: message.channelId,
       sender: message.sender,
       text: message.text,
-      time: formatTime(message.createdAt),
-      ...(recipient ? { recipient } : {}),
+      dateTime: formatDateTime(message.createdAt),
+      recipientIds: message.recipientIds ?? [],
     }
   }
 

@@ -50,6 +50,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"channels"],[0,"join"]],
     types: placeholder as Registry['channels.join']['types'],
   },
+  'channels.members': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/v1/channels/:id/members',
+    tokens: [[0,"api"],[0,"v1"],[0,"channels"],[1,"id"],[0,"members"]],
+    types: placeholder as Registry['channels.members']['types'],
+  },
   'channels.leave': {
     methods: ["POST"],
     pattern: '/api/v1/channels/:id/leave',

@@ -25,8 +25,7 @@
           :key="msg.id"
           class="q-mb-sm"
           :class="{
-            'chat-message--mentioned':
-              msg.recipient?.toLowerCase() === chat.currentUser.nickName.toLowerCase(),
+            'chat-message--mentioned': msg.recipientIds?.includes(chat.currentUser.id),
           }"
         >
           <div v-if="msg.sender === 'system'" class="text-grey-7 text-italic">
@@ -36,7 +35,8 @@
             <!-- profilovka + status -->
             <UserAvatar :nick-name="msg.sender" size="36px" />
             <div class="chat-message__body">
-              <b>{{ msg.sender }}</b> <small class="text-grey-8">{{ msg.time }}</small>
+              <b>{{ msg.sender }}</b>
+              <small class="text-grey-8 q-ml-xs">{{ msg.dateTime }}</small>
               <div>{{ msg.text }}</div>
             </div>
           </div>

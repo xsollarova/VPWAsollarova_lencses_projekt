@@ -1,6 +1,6 @@
 import { MessageSchema } from '#database/schema'
-import { belongsTo } from '@adonisjs/lucid/orm'
-import type { BelongsTo } from '@adonisjs/lucid/types/relations'
+import { belongsTo, manyToMany } from '@adonisjs/lucid/orm'
+import type { BelongsTo, ManyToMany } from '@adonisjs/lucid/types/relations'
 import Channel from '#models/channel'
 import User from '#models/user'
 
@@ -10,4 +10,11 @@ export default class Message extends MessageSchema {
 
   @belongsTo(() => Channel)
   declare channel: BelongsTo<typeof Channel>
+
+  @manyToMany(() => User, {
+    pivotTable: 'message_mentions',
+    pivotForeignKey: 'message_id',
+    pivotRelatedForeignKey: 'user_id',
+  })
+  declare recipients: ManyToMany<typeof User>
 }

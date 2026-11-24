@@ -40,6 +40,7 @@ router
         router.get('channels', [controllers.Channels, 'index'])
         router.post('channels', [controllers.Channels, 'store'])
         router.post('channels/join', [controllers.Channels, 'join'])
+        router.get('channels/:id/members', [controllers.Channels, 'members'])
         router.post('channels/:id/leave', [controllers.Channels, 'leave'])
         router.delete('channels/:id', [controllers.Channels, 'destroy'])
         router.delete('channels/:id/members/:userId', [controllers.Channels, 'removeMember'])

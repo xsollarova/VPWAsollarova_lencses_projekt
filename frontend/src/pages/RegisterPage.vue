@@ -21,7 +21,9 @@
             val => val.trim().length >= 3
               || 'Nickname must have at least 3 characters',
             val => val.trim().length <= 15
-              || 'Maximum 15 characters'
+              || 'Maximum 15 characters',
+            val => /^[\p{L}\p{N}_]+$/u.test(val.trim())
+              || 'Use only letters, numbers, and underscores'
           ]"/>
       <q-input v-model="email" label="Email" type="email" outlined class="q-mb-sm" :rules="[
             val => !!val || 'Email is required',

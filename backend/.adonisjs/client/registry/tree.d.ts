@@ -22,6 +22,7 @@ export interface ApiDefinition {
     index: typeof routes['channels.index']
     store: typeof routes['channels.store']
     join: typeof routes['channels.join']
+    members: typeof routes['channels.members']
     leave: typeof routes['channels.leave']
     destroy: typeof routes['channels.destroy']
     removeMember: typeof routes['channels.remove_member']

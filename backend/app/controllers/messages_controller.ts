@@ -4,6 +4,7 @@ import Channel from '#models/channel'
 import Message from '#models/message'
 import { messageHistoryValidator, sendMessageValidator } from '#validators/message'
 import ws from '#services/ws'
+import { resolveMentionedUserIds } from '#services/message_mentions'
 
 // kolko sprav sa posle naraz
 const PAGE_SIZE = 20
@@ -13,7 +14,7 @@ function fail(response: HttpContext['response'], status: number, message: string
 }
 
 // tvar spravy, ktory posielame frontendu
-function serializeMessage(message: Message) {
+function serializeMessage(message: Message, additionalRecipientIds: number[] = []) {
   return {
     id: message.id,
     channelId: message.channelId,
@@ -21,6 +22,12 @@ function serializeMessage(message: Message) {
     sender: message.sender.nickName,
     text: message.text,
     createdAt: message.createdAt.toISO(),
+    recipientIds: [
+      ...new Set([
+        ...message.recipients.map((recipient) => recipient.id),
+        ...additionalRecipientIds,
+      ]),
+    ],
   }
 }
 
@@ -32,6 +39,7 @@ export default class MessagesController {
     if (!channel || !(await channel.hasMember(user.id))) {
       return fail(response, 403, 'You are not a member of this channel.')
     }
+    await channel.load('members')
 
     const { before } = await request.validateUsing(messageHistoryValidator, {
       data: request.qs(),
@@ -40,6 +48,7 @@ export default class MessagesController {
     const query = Message.query()
       .where('channel_id', channel.id)
       .preload('sender')
+      .preload('recipients')
       .orderBy('id', 'desc')
       .limit(PAGE_SIZE + 1)
     if (before) query.where('id', '<', before)
@@ -48,7 +57,12 @@ export default class MessagesController {
     const hasMore = rows.length > PAGE_SIZE
     const page = rows.slice(0, PAGE_SIZE).reverse()
 
-    return { data: page.map(serializeMessage), hasMore }
+    return {
+      data: page.map((message) =>
+        serializeMessage(message, resolveMentionedUserIds(message.text, channel.members))
+      ),
+      hasMore,
+    }
   }
 
   // odoslanie spravy do kanalu
@@ -60,6 +74,7 @@ export default class MessagesController {
     }
 
     const { text } = await request.validateUsing(sendMessageValidator)
+    await channel.load('members')
 
     const message = await Message.create({
       channelId: channel.id,
@@ -72,6 +87,11 @@ export default class MessagesController {
     await channel.save()
 
     await message.load('sender')
+    const recipientIds = resolveMentionedUserIds(text, channel.members)
+    if (recipientIds.length) {
+      await message.related('recipients').attach(recipientIds)
+    }
+    await message.load('recipients')
     const data = serializeMessage(message)
 
     // real-time poslanie: spravy posleme vsetkym clenom kanala

@@ -39,7 +39,7 @@
             </q-item>
               <q-separator />
               <q-item>
-                <q-item-section>xDND</q-item-section>
+                <q-item-section>Only notify for mentions</q-item-section>
                 <q-item-section side>
                   <q-toggle
                     v-model="chat.currentUser.notifyOnlyDirectMessages"

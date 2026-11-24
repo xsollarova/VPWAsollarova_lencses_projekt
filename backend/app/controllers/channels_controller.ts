@@ -78,6 +78,30 @@ export default class ChannelsController {
       ],
     }
   }
+
+  // zoznam clenov kanala pre prikaz /list
+  async members({ auth, params, response }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const channel = await Channel.query()
+      .where('id', params.id)
+      .preload('members')
+      .first()
+
+    if (!channel || !(await channel.hasMember(user.id))) {
+      return fail(response, 403, 'You are not a member of this channel.')
+    }
+
+    return {
+      data: channel.members.map((member) => ({
+        id: member.id,
+        nickName: member.nickName,
+        firstName: member.firstName,
+        lastName: member.lastName,
+        status: member.status,
+        avatarUrl: member.avatarUrl,
+      })),
+    }
+  }
 //join
   // vytvorenie kanalu
   async store({ auth, request, response }: HttpContext) {

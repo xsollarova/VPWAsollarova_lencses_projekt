@@ -10,6 +10,7 @@ export const signupValidator = vine.create({
     .string()
     .trim()
     .maxLength(15)
+    .regex(/^[\p{L}\p{N}_]+$/u)
     .unique({ table: 'users', column: 'nick_name' }),
   email: email().unique({ table: 'users', column: 'email' }),
   password: password(),
