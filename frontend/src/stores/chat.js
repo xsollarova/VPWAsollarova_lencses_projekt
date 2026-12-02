@@ -58,6 +58,11 @@ export const useChatStore = defineStore('chat', () => {
     socket.on('message:new', receiveMessage)
     socket.on('channels:changed', () => loadChannels())
     socket.on('user:status', receiveUserStatus)
+    socket.on('typing', receiveTyping)
+    socket.on('disconnect', () => {
+      // bez spojenia nevieme, kto pise
+      typingByChannel.value = {}
+    })
     socket.on('connect', () => {
       // po vypadku spojenia si dotiahneme, co sme zmeskali
       if (!firstConnect && currentUser.value.status !== 'offline') refreshAll()
@@ -89,6 +94,9 @@ export const useChatStore = defineStore('chat', () => {
 
     messages.value.push(message)
 
+    // odoslana sprava => autor uz nepise
+    clearTyping(message.channelId, apiMessage.senderId)
+
     // notifikacia iba ak sprava nie je v otvorenom kanali alebo je aplikacia na pozadi
     const channel = channels.value.find((c) => c.id === message.channelId)
     if (!isOwn && channel) notifyIncomingMessage(message, channel.name)
@@ -103,6 +111,49 @@ export const useChatStore = defineStore('chat', () => {
     }
     const key = nickName.toLowerCase()
     if (users.value[key]) users.value[key].status = status
+  }
+
+  const typingByChannel = ref({})
+
+  // niekto v kanali pise
+  function receiveTyping({ channelId, userId, nickName, text }) {
+    if (!text) {
+      clearTyping(channelId, userId)
+      return
+    }
+    typingByChannel.value[channelId] = {
+      ...typingByChannel.value[channelId],
+      [userId]: { userId, nickName, text },
+    }
+  }
+
+  function clearTyping(channelId, userId) {
+    const channelTyping = typingByChannel.value[channelId]
+    if (!channelTyping?.[userId]) return
+    const rest = { ...channelTyping }
+    delete rest[userId]
+    typingByChannel.value[channelId] = rest
+  }
+
+  // kto prave pise v otvorenom kanali
+  const activeTypingUsers = computed(() =>
+    Object.values(typingByChannel.value[activeChannelId.value] ?? {}),
+  )
+
+  // live pisanie
+  let draftChannelId = null
+  let lastDraft = ''
+  function updateDraft(text) {
+    const channelId = activeChannelId.value
+    // prepnutie kanala
+    if (draftChannelId !== null && draftChannelId !== channelId && lastDraft) {
+      socket?.emit('typing', { channelId: draftChannelId, text: '' })
+      lastDraft = ''
+    }
+    draftChannelId = channelId
+    if (!channelId || text === lastDraft) return
+    lastDraft = text
+    socket?.emit('typing', { channelId, text })
   }
 
   // error v odpovedi od backendu
@@ -163,7 +214,10 @@ export const useChatStore = defineStore('chat', () => {
     channels.value = []
     messages.value = []
     users.value = {}
+    typingByChannel.value = {}
     activeChannelId.value = null
+    draftChannelId = null
+    lastDraft = ''
   }
 
   // pouzivatelia
@@ -200,7 +254,6 @@ export const useChatStore = defineStore('chat', () => {
 
   const activeChannelId = ref(null)
   const listOpen = ref(false)
-  const typingUser = ref(null)
 
   // priorita pozvanok
   const sortedChannels = computed(() => {
@@ -215,16 +268,6 @@ export const useChatStore = defineStore('chat', () => {
 
   const activeMessages = computed(() =>
     messages.value.filter((m) => m.channelId === activeChannelId.value),
-  )
-
-  const typingIndicator = computed(() =>
-    typingUser.value?.channelId === activeChannelId.value
-      ? `${typingUser.value.nickName} is typing...`
-      : '',
-  )
-
-  const activeTypingUser = computed(() =>
-    typingUser.value?.channelId === activeChannelId.value ? typingUser.value : null,
   )
 
   // prevedie kanal z backendu na frontend
@@ -449,6 +492,12 @@ export const useChatStore = defineStore('chat', () => {
       return
     }
     currentUser.value.status = status
+
+    if (status === 'offline') {
+      // offline: nevidime, kto pise, a nase pisanie sa uz neukazuje
+      typingByChannel.value = {}
+      updateDraft('')
+    }
 
     // po prepnuti z offline su kanaly automaticky aktualizovane
     if (previous === 'offline') await refreshAll()
@@ -719,12 +768,11 @@ export const useChatStore = defineStore('chat', () => {
     messages,
     activeChannelId,
     listOpen,
-    typingUser,
-    activeTypingUser,
+    activeTypingUsers,
+    updateDraft,
     sortedChannels,
     activeChannel,
     activeMessages,
-    typingIndicator,
     loadChannels,
     selectChannel,
     loadMessages,

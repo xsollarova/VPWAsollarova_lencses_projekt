@@ -55,13 +55,21 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useChatStore } from '@/stores/chat'
 
 const chat = useChatStore()
 const text = ref('')
 const inputRef = ref(null)
 const cursorPosition = ref(0)
+
+// kazda zmena textu sa posle ostatnym clenom kanala ("is typing" + nahlad)
+watch(text, (value) => chat.updateDraft(value))
+// prepnutie kanala => rozpisany text patri novemu kanalu
+watch(
+  () => chat.activeChannelId,
+  () => chat.updateDraft(text.value),
+)
 
 // zoznam moznych prikazov
 const COMMANDS = [

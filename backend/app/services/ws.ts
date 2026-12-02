@@ -53,6 +53,15 @@ class Ws {
     const ids = rows.map((row) => row.user_id as number)
     return ids.includes(userId) ? ids : [...ids, userId]
   }
+
+  async isMember(channelId: number, userId: number) {
+    const row = await db
+      .from('channel_members')
+      .where('channel_id', channelId)
+      .where('user_id', userId)
+      .first()
+    return !!row
+  }
 }
 
 export default new Ws()

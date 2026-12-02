@@ -44,28 +44,36 @@
       </q-infinite-scroll>
     </div>
 
+    <!-- nahlad na nick ktory pise a co pise -->
     <div class="chat-typing text-grey-7 q-px-md">
-      <q-btn
-        v-if="chat.activeTypingUser"
-        flat
-        dense
-        no-caps
-        class="chat-typing__button"
-        :label="`${chat.activeTypingUser.nickName} is typing...`"
-        @click="typingPreviewOpen = true"
-      />
+      <template v-if="typingUsers.length">
+        <template v-for="(user, index) in typingUsers" :key="user.userId">
+          <span v-if="index > 0">{{ index === typingUsers.length - 1 ? '\u00a0and\u00a0' : ',\u00a0' }}</span>
+          <q-btn
+            flat
+            dense
+            no-caps
+            class="chat-typing__button"
+            :label="user.nickName"
+            :title="`See what ${user.nickName} is typing`"
+            @click="openTypingPreview(user.userId)"
+          />
+        </template>
+        <span>{{ typingUsers.length === 1 ? '\u00a0is typing...' : '\u00a0are typing...' }}</span>
+      </template>
     </div>
 
     <q-dialog v-model="typingPreviewOpen">
       <q-card style="width: 360px; max-width: 90vw">
         <q-card-section class="row items-center q-gutter-sm">
-          <UserAvatar :nick-name="chat.activeTypingUser?.nickName ?? ''" size="36px" />
+          <UserAvatar :nick-name="previewUser?.nickName ?? lastPreviewNick" size="36px" />
           <div class="text-subtitle1">
-            {{ chat.activeTypingUser?.nickName }} is typing
+            {{ previewUser?.nickName ?? lastPreviewNick }}
+            {{ previewUser ? 'is typing' : 'stopped typing' }}
           </div>
         </q-card-section>
         <q-card-section class="typing-preview">
-          {{ chat.activeTypingUser?.draftText || '...' }}
+          {{ previewUser?.text || '...' }}
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat label="Close" v-close-popup />
@@ -83,16 +91,32 @@ import UserAvatar from '@/components/UserAvatar.vue'
 const chat = useChatStore()
 const scrollBox = ref(null)
 const typingPreviewOpen = ref(false)
+const previewUserId = ref(null)
+const lastPreviewNick = ref('')
+
+const typingUsers = computed(() => chat.activeTypingUsers)
+
+// rozpisany text vybraneho pouzivatela
+const previewUser = computed(() =>
+  typingUsers.value.find((user) => user.userId === previewUserId.value),
+)
+
+function openTypingPreview(userId) {
+  previewUserId.value = userId
+  lastPreviewNick.value = typingUsers.value.find((u) => u.userId === userId)?.nickName ?? ''
+  typingPreviewOpen.value = true
+}
 
 // infinite scroll je vypnuty => kym sa nenacitaju spravy kanala
 const ready = ref(false)
 
 const visibleMessages = computed(() => chat.activeMessages)
 
+// pri prepnuti kanala zavrieme nahlad
 watch(
-  () => chat.activeTypingUser,
-  (typingUser) => {
-    if (!typingUser) typingPreviewOpen.value = false
+  () => chat.activeChannelId,
+  () => {
+    typingPreviewOpen.value = false
   },
 )
 
