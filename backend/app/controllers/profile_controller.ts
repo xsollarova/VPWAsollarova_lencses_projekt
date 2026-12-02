@@ -1,10 +1,26 @@
 import UserTransformer from '#transformers/user_transformer'
 import type { HttpContext } from '@adonisjs/core/http'
-import { settingsValidator } from '#validators/user'
+import { settingsValidator, statusValidator } from '#validators/user'
+import ws from '#services/ws'
 
 export default class ProfileController {
   async show({ auth, serialize }: HttpContext) {
     return serialize(UserTransformer.transform(auth.getUserOrFail()))
+  }
+
+  // stav online / dnd / offline - zobrazuje sa ostatnym pouzivatelom
+  async status({ auth, request, serialize }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const { status } = await request.validateUsing(statusValidator)
+    user.status = status
+    await user.save()
+
+    ws.toUsers(await ws.coMemberIds(user.id), 'user:status', {
+      userId: user.id,
+      nickName: user.nickName,
+      status,
+    })
+    return serialize(UserTransformer.transform(user))
   }
 
   // notifikacie iba pre spravy adresovane pouzivatelovi

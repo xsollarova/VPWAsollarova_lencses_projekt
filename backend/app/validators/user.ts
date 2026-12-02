@@ -26,3 +26,7 @@ export const loginValidator = vine.create({
 export const settingsValidator = vine.create({
   notifyOnlyMentions: vine.boolean(),
 })
+
+export const statusValidator = vine.create({
+  status: vine.enum(['online', 'dnd', 'offline']),
+})

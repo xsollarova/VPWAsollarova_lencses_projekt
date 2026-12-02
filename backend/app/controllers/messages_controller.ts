@@ -94,8 +94,9 @@ export default class MessagesController {
     await message.load('recipients')
     const data = serializeMessage(message)
 
-    // real-time poslanie: spravy posleme vsetkym clenom kanala
-    ws.toUsers(await ws.memberIds(channel.id), 'message:new', data)
+    // real-time poslanie vsetkym clenom kanala okrem tych, co su offline
+    // (offline pouzivatel si po prepnuti do online kanaly nacita znova)
+    await ws.toOnlineUsers(await ws.memberIds(channel.id), 'message:new', data)
 
     return response.created({ data })
   }

@@ -51,11 +51,18 @@ export const useChatStore = defineStore('chat', () => {
   // pripojenie po prihlaseni
   function connectSocket() {
     if (socket) return
+    let firstConnect = true
     socket = io('http://localhost:3333', {
       auth: { token: localStorage.getItem('token') },
     })
     socket.on('message:new', receiveMessage)
     socket.on('channels:changed', () => loadChannels())
+    socket.on('user:status', receiveUserStatus)
+    socket.on('connect', () => {
+      // po vypadku spojenia si dotiahneme, co sme zmeskali
+      if (!firstConnect && currentUser.value.status !== 'offline') refreshAll()
+      firstConnect = false
+    })
   }
 
   function disconnectSocket() {
@@ -77,17 +84,25 @@ export const useChatStore = defineStore('chat', () => {
     const message = mapMessage(apiMessage)
     const isOwn = apiMessage.senderId === currentUser.value.id
 
-    // ak sme offline => spravy sa dorucia az po prepnuti na online
-    if (!isOwn && currentUser.value.status === 'offline') {
-      pendingIncomingMessages.value.push(message)
-      return
-    }
+    // offline pouzivatelovi spravy server neposiela
+    if (!isOwn && currentUser.value.status === 'offline') return
 
     messages.value.push(message)
 
     // notifikacia iba ak sprava nie je v otvorenom kanali alebo je aplikacia na pozadi
     const channel = channels.value.find((c) => c.id === message.channelId)
     if (!isOwn && channel) notifyIncomingMessage(message, channel.name)
+  }
+
+  // iny pouzivatel zmenil stav (online / dnd / offline)
+  function receiveUserStatus({ userId, nickName, status }) {
+    // zmena z inej karty toho isteho pouzivatela
+    if (userId === currentUser.value.id) {
+      currentUser.value.status = status
+      return
+    }
+    const key = nickName.toLowerCase()
+    if (users.value[key]) users.value[key].status = status
   }
 
   // error v odpovedi od backendu
@@ -186,7 +201,6 @@ export const useChatStore = defineStore('chat', () => {
   const activeChannelId = ref(null)
   const listOpen = ref(false)
   const typingUser = ref(null)
-  const pendingIncomingMessages = ref([])
 
   // priorita pozvanok
   const sortedChannels = computed(() => {
@@ -415,19 +429,29 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  function setStatus(status) {
-    currentUser.value.status = status
-    if (status !== 'online') return
+    // znova nacita kanaly a spravy
+  async function refreshAll() {
+    messages.value = []
+    hasMoreMessages.value = {}
+    await loadChannels()
+    if (activeChannelId.value) await loadMessages(activeChannelId.value)
+  }
 
-    const messagesToDeliver = pendingIncomingMessages.value
-    pendingIncomingMessages.value = []
-    for (const message of messagesToDeliver) {
-      const channel = channels.value.find((candidate) => candidate.id === message.channelId)
-      if (!channel) continue
-
-      messages.value.push(message)
-      notifyIncomingMessage(message, channel.name)
+  // stav online / dnd / offline - ulozi sa na backende a uvidia ho ostatni
+  async function setStatus(status) {
+    // povodny stav si zapamatame pred volanim servera 
+    const previous = currentUser.value.status
+    if (status === previous) return
+    try {
+      await api.patch('/account/status', { status })
+    } catch (error) {
+      showError(error, 'Could not change status')
+      return
     }
+    currentUser.value.status = status
+
+    // po prepnuti z offline su kanaly automaticky aktualizovane
+    if (previous === 'offline') await refreshAll()
   }
 
   // lokalne ID pre systemove spravy (ine ako tie v nasej databaze)
@@ -501,6 +525,12 @@ export const useChatStore = defineStore('chat', () => {
     const channel = activeChannel.value
     if (!channel) return
 
+    // offline - spravy sa neodosielaju
+    if (currentUser.value.status === 'offline') {
+      systemMessage('You are offline. Switch to online to send messages.')
+      return
+    }
+    
     try {
       const { data } = await api.post(`/channels/${channel.id}/messages`, { text })
       //  ak sprava mohla prisla skor cez websocket ako odpoved - aby som nedostal 2x svoju správu
