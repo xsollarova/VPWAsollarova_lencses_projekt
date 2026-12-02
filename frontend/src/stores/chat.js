@@ -4,6 +4,9 @@ import { Notify, AppVisibility } from 'quasar'
 import { io } from 'socket.io-client'
 import { api } from '@/boot/axios'
 
+// max znakov v notifikacii
+const NOTIFICATION_TEXT_LENGTH = 100
+
 // popisy stavov
 export const STATUS_LABELS = {
   online: 'Online',
@@ -60,6 +63,13 @@ export const useChatStore = defineStore('chat', () => {
     socket = null
   }
 
+  // systemova notifikacia prehliadaca - vypyta si povolenie
+  function askNotificationPermission() {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {})
+    }
+  }
+
   // nova sprava od servera
   function receiveMessage(apiMessage) {
     if (messages.value.some((m) => m.id === apiMessage.id)) return
@@ -77,10 +87,7 @@ export const useChatStore = defineStore('chat', () => {
 
     // notifikacia iba ak sprava nie je v otvorenom kanali alebo je aplikacia na pozadi
     const channel = channels.value.find((c) => c.id === message.channelId)
-    const isVisible = AppVisibility.appVisible && message.channelId === activeChannelId.value
-    if (!isOwn && !isVisible && channel) {
-      notifyIncomingMessage(message, channel.name)
-    }
+    if (!isOwn && channel) notifyIncomingMessage(message, channel.name)
   }
 
   // error v odpovedi od backendu
@@ -94,6 +101,7 @@ export const useChatStore = defineStore('chat', () => {
   async function login(identifier, password) {
     try {
       const { data } = await api.post('/auth/login', { identifier, password })
+      askNotificationPermission() 
       localStorage.setItem('token', data.data.token)
       setUserFromApi(data.data.user)
       return null
@@ -105,6 +113,7 @@ export const useChatStore = defineStore('chat', () => {
   async function register(form) {
     try {
       const { data } = await api.post('/auth/signup', form)
+      askNotificationPermission()
       localStorage.setItem('token', data.data.token)
       setUserFromApi(data.data.user)
       return null
@@ -343,7 +352,13 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  // notifikacia o novej sprave
+  // nezobrazi sa iba ked je aplikacia viditelna a pouzivatel je prave v tom kanali
   function notifyIncomingMessage(message, channelName) {
+    const isWatchingChannel =
+      AppVisibility.appVisible && message.channelId === activeChannelId.value
+    if (isWatchingChannel) return
+
     const mentionsMe = message.recipientIds.includes(currentUser.value.id)
     if (
       currentUser.value.status === 'dnd' ||
@@ -352,15 +367,52 @@ export const useChatStore = defineStore('chat', () => {
       return
     }
 
+    // cast zo spravy + odosielatel
+    const text =
+      message.text.length > NOTIFICATION_TEXT_LENGTH
+        ? `${message.text.slice(0, NOTIFICATION_TEXT_LENGTH)}…`
+        : message.text
+    const title = `${message.sender} in #${channelName}${mentionsMe ? ' (mentioned you)' : ''}`
+
+    // systemova notifikacia
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      const notification = new Notification(title, {
+        body: text,
+        tag: `channel-${message.channelId}`,
+        icon: 'icons/favicon-128x128.png',
+      })
+      // klik na notifikaciu otvori kanal
+      notification.onclick = () => {
+        window.focus()
+        selectChannel(message.channelId)
+        notification.close()
+      }
+      return
+    }
+
+    // odlozenie notifikacie
     Notify.create({
       icon: 'chat',
       color: 'info',
       textColor: mentionsMe ? 'white' : 'dark',
       classes: mentionsMe ? 'chat-notification--mentioned' : '',
-      message: `${message.sender}: ${message.text}`,
+      message: `${message.sender}: ${text}`,
       caption: `#${channelName}`,
-      timeout: 4000,
+      timeout: 6000,
     })
+  }
+
+  // notifikacie iba pre spravy adresovane mne
+  async function setNotifyOnlyMentions(value) {
+    const previous = currentUser.value.notifyOnlyDirectMessages
+    currentUser.value.notifyOnlyDirectMessages = value
+    if (value) askNotificationPermission()
+    try {
+      await api.patch('/account/settings', { notifyOnlyMentions: value })
+    } catch (error) {
+      currentUser.value.notifyOnlyDirectMessages = previous
+      showError(error, 'Could not save notification settings')
+    }
   }
 
   function setStatus(status) {
@@ -661,5 +713,6 @@ export const useChatStore = defineStore('chat', () => {
     handleInput,
     sendMessage,
     systemMessage,
+    setNotifyOnlyMentions,
   }
 })

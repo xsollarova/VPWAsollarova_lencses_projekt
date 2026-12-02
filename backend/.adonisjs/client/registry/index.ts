@@ -26,6 +26,12 @@ const routes = {
     tokens: [[0,"api"],[0,"v1"],[0,"account"],[0,"profile"]],
     types: placeholder as Registry['profile.profile.show']['types'],
   },
+  'profile.profile.settings': {
+    methods: ["PATCH"],
+    pattern: '/api/v1/account/settings',
+    tokens: [[0,"api"],[0,"v1"],[0,"account"],[0,"settings"]],
+    types: placeholder as Registry['profile.profile.settings']['types'],
+  },
   'profile.access_tokens.destroy': {
     methods: ["POST"],
     pattern: '/api/v1/account/logout',

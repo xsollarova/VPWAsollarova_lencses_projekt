@@ -28,6 +28,7 @@ router
     router
       .group(() => {
         router.get('profile', [controllers.Profile, 'show'])
+        router.patch('settings', [controllers.Profile, 'settings'])
         router.post('logout', [controllers.AccessTokens, 'destroy'])
       })
       .prefix('account')

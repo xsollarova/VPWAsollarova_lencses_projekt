@@ -22,3 +22,7 @@ export const loginValidator = vine.create({
   identifier: vine.string().trim(),
   password: vine.string(),
 })
+
+export const settingsValidator = vine.create({
+  notifyOnlyMentions: vine.boolean(),
+})

@@ -43,7 +43,8 @@
                 <q-item-section side>
                   <q-toggle
                     v-model="chat.currentUser.notifyOnlyDirectMessages"
-                    aria-label="xDND"
+                    aria-label="Only notify for mentions"
+                    @update:model-value="chat.setNotifyOnlyMentions"
                     @click.stop
                   />
                 </q-item-section>
