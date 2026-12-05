@@ -28,6 +28,7 @@ router
     router
       .group(() => {
         router.get('profile', [controllers.Profile, 'show'])
+        router.patch('profile', [controllers.Profile, 'update'])
         router.patch('settings', [controllers.Profile, 'settings'])
         router.patch('status', [controllers.Profile, 'status']) 
         router.post('logout', [controllers.AccessTokens, 'destroy'])

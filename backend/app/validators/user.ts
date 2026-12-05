@@ -30,3 +30,35 @@ export const settingsValidator = vine.create({
 export const statusValidator = vine.create({
   status: vine.enum(['online', 'dnd', 'offline']),
 })
+
+// uprava profilu - nick a email musia byt unikatne
+export const updateProfileValidator = vine.create({
+  firstName: vine.string().trim().minLength(1).maxLength(30),
+  lastName: vine.string().trim().minLength(1).maxLength(30),
+  nickName: vine
+    .string()
+    .trim()
+    .maxLength(15)
+    .regex(/^[\p{L}\p{N}_]+$/u)
+    .unique({
+      table: 'users',
+      column: 'nick_name',
+      filter: (db, _value, field) => {
+        db.whereNot('id', field.meta.userId)
+      },
+    }),
+  email: email().unique({
+    table: 'users',
+    column: 'email',
+    filter: (db, _value, field) => {
+      db.whereNot('id', field.meta.userId)
+    },
+  }),
+  // profilovka
+  avatarUrl: vine
+    .string()
+    .maxLength(200_000)
+    .regex(/^data:image\/(png|jpeg|webp);base64,/)
+    .nullable()
+    .optional(),
+})

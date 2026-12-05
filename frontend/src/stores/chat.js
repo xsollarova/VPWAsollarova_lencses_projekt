@@ -436,6 +436,7 @@ export const useChatStore = defineStore('chat', () => {
       const notification = new Notification(title, {
         body: text,
         tag: `channel-${message.channelId}`,
+        renotify: true,
         icon: 'icons/favicon-128x128.png',
       })
       // klik na notifikaciu otvori kanal
@@ -457,6 +458,17 @@ export const useChatStore = defineStore('chat', () => {
       caption: `#${channelName}`,
       timeout: 6000,
     })
+  }
+
+  // uprava profilu
+  async function updateProfile(form) {
+    try {
+      const { data } = await api.patch('/account/profile', form)
+      setUserFromApi(data.data)
+      return null
+    } catch (error) {
+      return apiError(error, 'Could not save the profile')
+    }
   }
 
   // notifikacie iba pre spravy adresovane mne
@@ -792,5 +804,6 @@ export const useChatStore = defineStore('chat', () => {
     sendMessage,
     systemMessage,
     setNotifyOnlyMentions,
+    updateProfile,
   }
 })

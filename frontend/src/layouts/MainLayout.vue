@@ -62,9 +62,15 @@
           <div class="text-h6">Profile</div>
         </q-card-section>
 
-        <q-card-section class="q-gutter-md">
+                <q-card-section class="q-gutter-md">
+          <q-banner v-if="profileError" dense rounded class="bg-red-1">
+            {{ profileError }}
+          </q-banner>
           <div class="row items-center q-gutter-md">
-            <UserAvatar :nick-name="chat.currentUser.nickName" size="64px" :show-status="false" />
+            <q-avatar v-if="profileAvatarPreview" size="64px">
+              <img :src="profileAvatarPreview" alt="Profile picture" />
+            </q-avatar>
+            <UserAvatar v-else :nick-name="chat.currentUser.nickName" size="64px" :show-status="false" />
             <q-file
               v-model="profileAvatarFile"
               outlined
@@ -77,19 +83,35 @@
             v-model="profileFirstName"
             outlined
             label="First name"
+            :rules="[(v) => !!v.trim() || 'First name is required', (v) => v.trim().length <= 30 || 'Maximum 30 characters']"
           />
-          <q-input v-model="profileLastName" outlined label="Last name" />
-          <q-input v-model="profileNickName" outlined label="Nickname" />
+          <q-input
+            v-model="profileLastName"
+            outlined
+            label="Last name"
+            :rules="[(v) => !!v.trim() || 'Last name is required', (v) => v.trim().length <= 30 || 'Maximum 30 characters']"
+          />
+          <q-input
+            v-model="profileNickName"
+            outlined
+            label="Nickname"
+            :rules="[
+              (v) => v.trim().length >= 3 || 'Nickname must have at least 3 characters',
+              (v) => v.trim().length <= 15 || 'Maximum 15 characters',
+              (v) => /^[\p{L}\p{N}_]+$/u.test(v.trim()) || 'Use only letters, numbers, and underscores',
+            ]"
+          />
           <q-input
             v-model="profileEmail"
             outlined
             type="email"
             label="Email"
+            :rules="[(v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || 'Enter a valid email']"
           />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat label="Close" v-close-popup />
-          <q-btn color="primary" label="Save changes" @click="profileDialogOpen = false" />
+          <q-btn color="primary" label="Save changes" :loading="profileSaving" @click="saveProfile" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -323,7 +345,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useChatStore, STATUS_LABELS } from '@/stores/chat'
 import CommandInput from '@/components/CommandInput.vue'
@@ -342,6 +364,65 @@ const profileLastName = ref('')
 const profileNickName = ref('')
 const profileEmail = ref('')
 const profileAvatarFile = ref(null)
+const profileAvatarPreview = ref('')
+const profileError = ref('')
+const profileSaving = ref(false)
+
+// zmenšenie obrázka
+function resizeImage(file, size = 128) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = reject
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = reject
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        
+        const side = Math.min(img.width, img.height)
+        const sx = (img.width - side) / 2
+        const sy = (img.height - side) / 2
+        canvas.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, size, size)
+        resolve(canvas.toDataURL('image/jpeg', 0.85))
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+// nahlad profilovky
+watch(profileAvatarFile, async (file) => {
+  if (!file) {
+    profileAvatarPreview.value = ''
+    return
+  }
+  try {
+    profileAvatarPreview.value = await resizeImage(file)
+  } catch {
+    profileError.value = 'Could not read the image'
+  }
+})
+
+async function saveProfile() {
+  profileError.value = ''
+  profileSaving.value = true
+  const error = await chat.updateProfile({
+    firstName: profileFirstName.value.trim(),
+    lastName: profileLastName.value.trim(),
+    nickName: profileNickName.value.trim(),
+    email: profileEmail.value.trim(),
+    ...(profileAvatarPreview.value ? { avatarUrl: profileAvatarPreview.value } : {}),
+  })
+  profileSaving.value = false
+  if (error) {
+    profileError.value = error
+    return
+  }
+  profileDialogOpen.value = false
+}
 const createChannelDialogOpen = ref(false)
 const deleteChannelDialogOpen = ref(false)
 const channelToDelete = ref(null)
@@ -404,6 +485,8 @@ function openProfileDialog() {
   profileNickName.value = chat.currentUser.nickName
   profileEmail.value = chat.currentUser.email
   profileAvatarFile.value = null
+  profileAvatarPreview.value = ''
+  profileError.value = ''
   profileDialogOpen.value = true
 }
 

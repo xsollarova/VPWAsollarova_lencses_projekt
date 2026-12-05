@@ -1,11 +1,29 @@
 import UserTransformer from '#transformers/user_transformer'
 import type { HttpContext } from '@adonisjs/core/http'
-import { settingsValidator, statusValidator } from '#validators/user'
+import { settingsValidator, statusValidator, updateProfileValidator } from '#validators/user'
 import ws from '#services/ws'
 
 export default class ProfileController {
   async show({ auth, serialize }: HttpContext) {
     return serialize(UserTransformer.transform(auth.getUserOrFail()))
+  }
+
+  // uprava profilu (meno, priezvisko, nick, email, profilovka)
+  async update({ auth, request, serialize }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const data = await request.validateUsing(updateProfileValidator, {
+      meta: { userId: user.id },
+    })
+
+    user.firstName = data.firstName
+    user.lastName = data.lastName
+    user.nickName = data.nickName
+    user.email = data.email
+    if (data.avatarUrl !== undefined) user.avatarUrl = data.avatarUrl
+    await user.save()
+
+    ws.toUsers(await ws.coMemberIds(user.id), 'channels:changed')
+    return serialize(UserTransformer.transform(user))
   }
 
   // stav online / dnd / offline - zobrazuje sa ostatnym pouzivatelom

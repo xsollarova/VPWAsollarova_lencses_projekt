@@ -136,7 +136,10 @@ async function pickMention(nickname) {
 }
 
 function send() {
-  if (mentionSuggestions.value.length) {
+  // doplnenie nicku enterom ak este nie je napisany cely
+  const typed = activeMention.value?.[2].toLowerCase()
+  const isComplete = mentionSuggestions.value.some((member) => member.toLowerCase() === typed)
+  if (mentionSuggestions.value.length && !isComplete) {
     pickMention(mentionSuggestions.value[0])
     return
   }

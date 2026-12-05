@@ -7,6 +7,7 @@ export type ScannedRoutes = {
     'auth.new_account.store': { paramsTuple?: []; params?: {} }
     'auth.access_tokens.store': { paramsTuple?: []; params?: {} }
     'profile.profile.show': { paramsTuple?: []; params?: {} }
+    'profile.profile.update': { paramsTuple?: []; params?: {} }
     'profile.profile.settings': { paramsTuple?: []; params?: {} }
     'profile.profile.status': { paramsTuple?: []; params?: {} }
     'profile.access_tokens.destroy': { paramsTuple?: []; params?: {} }
@@ -50,6 +51,7 @@ export type ScannedRoutes = {
     'messages.store': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   PATCH: {
+    'profile.profile.update': { paramsTuple?: []; params?: {} }
     'profile.profile.settings': { paramsTuple?: []; params?: {} }
     'profile.profile.status': { paramsTuple?: []; params?: {} }
   }
